@@ -125,6 +125,19 @@ such as `p123:` to record the page position (e.g. `p123: a memorable line`).
 - **Push Quotes** — full sync of quotes (and their page numbers).
 - **Pull Quotes** — brings your quotes (with page prefixes) into the column.
 
+### Note and quote visibility
+
+New notes and quotes are pushed as **Public** by default. To change this, set
+**Who can see pushed notes and quotes** under **Preferences → Plugins →
+Hardcover Sync → Customize plugin** to **Public**, **Followers** or **Private
+(only you)**.
+
+The setting applies when an entry is added. Entries already on Hardcover keep
+their current visibility; change those on Hardcover. Editing an entry's text (or
+a quote's page) in Calibre replaces it on the next push. The replacement uses the
+current setting, but new entries are never more visible than an entry removed
+from the same book in that push.
+
 ### Tags
 
 Syncs Calibre's **native Tags** field with Hardcover's free-form **"Tag"**
