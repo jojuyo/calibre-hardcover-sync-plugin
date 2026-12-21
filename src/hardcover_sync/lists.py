@@ -4,7 +4,7 @@ from typing import Optional
 from calibre_plugins.hardcover_sync.hcl_graphql.client import GraphQLClient
 
 from ._version import __version__
-from .config import get_api_key
+from .config import PRIVACY_PUBLIC, get_api_key, get_journal_privacy_id
 from .queries import (
     ALL_LIST_BOOKS,
     BOOK_ID_BY_EDITION,
@@ -29,10 +29,6 @@ from .queries import (
     USER_BOOK_REVIEW_STATE,
     USER_LISTS,
 )
-
-# Default visibility for pushed journal entries: 1 == "Public" (matches the
-# privacy of typical Hardcover journal activity). Change to 3 for "Private".
-JOURNAL_PRIVACY_ID = 1
 
 # Page size for streaming all list_books. The whole library typically fits in
 # one or two pages, so the entire membership map costs only a few requests.
@@ -890,7 +886,10 @@ class HardcoverListsClient:
     def _journal_entries_for_books(
         self, book_ids, event, timeout=30
     ) -> dict[int, list[dict]]:
-        """Map book id -> existing entries [{id, entry, page}] for one event."""
+        """Map book id -> existing entries for one event.
+
+        Each entry is a dict with ``id``, ``entry``, ``page`` and ``privacy_id``.
+        """
         ids = [int(b) for b in book_ids if b is not None]
         if not ids:
             return {}
@@ -917,6 +916,7 @@ class HardcoverListsClient:
                         "id": int(row["id"]),
                         "entry": row.get("entry") or "",
                         "page": journal_entry_page(row.get("metadata")),
+                        "privacy_id": row["privacy_setting_id"],
                     }
                 )
         return entries
@@ -934,12 +934,15 @@ class HardcoverListsClient:
         """Insert many reading_journal entries via batched aliased mutations.
 
         ``rows`` is a list of dicts with ``book_id``, ``event``, ``entry`` and
-        an optional ``page``. Returns a list (same order) of error strings or
-        None per row.
+        optional ``page`` and ``min_privacy_id`` (the entry is never made more
+        visible than that). Returns a list (same order) of error strings or None
+        per row.
         """
         results: list[dict] = []
         for start in range(0, len(rows), chunk_size):
             chunk = rows[start : start + chunk_size]
+            # Read per request: the setting can change during a long push.
+            privacy_id = get_journal_privacy_id()
             var_defs: list[str] = []
             fields: list[str] = []
             variables: dict = {}
@@ -960,7 +963,9 @@ class HardcoverListsClient:
                     }
                 else:
                     variables[f"meta_{idx}"] = {}
-                variables[f"priv_{idx}"] = JOURNAL_PRIVACY_ID
+                variables[f"priv_{idx}"] = max(
+                    privacy_id, row.get("min_privacy_id", privacy_id)
+                )
                 fields.append(
                     f"  e{idx}: insert_reading_journal(object: {{"
                     f"book_id: $book_{idx}, event: $event_{idx}, "
@@ -1067,10 +1072,22 @@ class HardcoverListsClient:
             for row in book_existing:
                 key = self._journal_key(event, row["entry"], row.get("page"))
                 existing_keys.setdefault(key, row["id"])
-            desired_keys = set()
+            desired_keys = {
+                self._journal_key(event, text, page) for text, page in desired
+            }
+            # An edit is a delete plus an insert, so new entries must not be more
+            # visible than any entry this push removes from the book.
+            min_privacy_id = max(
+                (
+                    row["privacy_id"]
+                    for row in book_existing
+                    if self._journal_key(event, row["entry"], row.get("page"))
+                    not in desired_keys
+                ),
+                default=PRIVACY_PUBLIC,
+            )
             for text, page in desired:
                 key = self._journal_key(event, text, page)
-                desired_keys.add(key)
                 if key not in existing_keys:
                     insert_rows.append(
                         {
@@ -1078,6 +1095,7 @@ class HardcoverListsClient:
                             "event": event,
                             "entry": text,
                             "page": page,
+                            "min_privacy_id": min_privacy_id,
                         }
                     )
                     insert_owner.append(index)

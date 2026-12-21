@@ -7,6 +7,12 @@ from calibre_plugins.hardcover_sync.hcl_graphql.client import (
     get_configured_requests_per_minute,
 )
 
+# Hardcover privacy_setting_id values.
+PRIVACY_PUBLIC = 1
+PRIVACY_FOLLOWERS = 2
+PRIVACY_PRIVATE = 3
+PRIVACY_IDS = (PRIVACY_PUBLIC, PRIVACY_FOLLOWERS, PRIVACY_PRIVATE)
+
 PLUGIN_PREFS = JSONConfig("plugins/Hardcover Sync.json")
 METADATA_PREFS = JSONConfig("metadata_sources/Hardcover.json")
 
@@ -14,6 +20,7 @@ PLUGIN_PREFS.defaults["api_key"] = ""
 PLUGIN_PREFS.defaults["requests_per_minute"] = DEFAULT_REQUESTS_PER_MINUTE
 PLUGIN_PREFS.defaults["auto_push"] = False
 PLUGIN_PREFS.defaults["auto_push_prompted"] = False
+PLUGIN_PREFS.defaults["journal_privacy_id"] = PRIVACY_PUBLIC
 
 
 def get_auto_push() -> bool:
@@ -32,6 +39,16 @@ def auto_push_prompted() -> bool:
 
 def set_auto_push_prompted(value: bool) -> None:
     PLUGIN_PREFS["auto_push_prompted"] = bool(value)
+
+
+def get_journal_privacy_id() -> int:
+    """Who can see the notes and quotes that a push adds to Hardcover."""
+    value = PLUGIN_PREFS.get("journal_privacy_id", PRIVACY_PUBLIC)
+    return value if value in PRIVACY_IDS else PRIVACY_PUBLIC
+
+
+def set_journal_privacy_id(value: int) -> None:
+    PLUGIN_PREFS["journal_privacy_id"] = int(value)
 
 
 def get_api_key() -> str:

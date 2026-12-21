@@ -324,6 +324,7 @@ query HardcoverJournalEntriesForBooks(
     event
     entry
     metadata
+    privacy_setting_id
   }
 }
 """
